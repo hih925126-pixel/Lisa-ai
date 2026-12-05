@@ -1,5 +1,6 @@
 
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
@@ -23,7 +24,7 @@ internal static class Program
 
 public class LisaSettings
 {
-    public string Provider { get; set; } = "Ollama Cloud";
+    public string Provider { get; set; } = "AI Horde (Free)";
     public string CloudModel { get; set; } = "gpt-oss:20b-cloud";
     public string LocalModel { get; set; } = "llama3.2";
     public string CustomEndpoint { get; set; } = "https://api.openai.com/v1/chat/completions";
@@ -65,6 +66,8 @@ public class LisaForm : Form
         );
 
         settings = LoadSettings();
+        if (settings.Provider == "Ollama Cloud" && string.IsNullOrWhiteSpace(apiKey))
+            settings.Provider = "AI Horde (Free)";
 
         BuildInterface();
         UpdateStatus();
@@ -257,7 +260,9 @@ public class LisaForm : Form
     {
         string model;
 
-        if (settings.Provider == "Ollama Local")
+        if (settings.Provider == "AI Horde (Free)")
+            model = "Free community models";
+        else if (settings.Provider == "Ollama Local")
             model = settings.LocalModel;
         else if (settings.Provider == "Ollama Cloud")
             model = settings.CloudModel;
@@ -361,6 +366,9 @@ public class LisaForm : Form
 
     private async Task<string> GetAIResponse(string message)
     {
+        if (settings.Provider == "AI Horde (Free)")
+            return await GetHordeResponse(message);
+
         string endpoint;
         string model;
         string key = apiKey;
@@ -441,6 +449,141 @@ public class LisaForm : Form
             .GetProperty("message")
             .GetProperty("content")
             .GetString() ?? "I couldn't generate a response.";
+    }
+
+
+    private async Task<string> GetHordeResponse(string message)
+    {
+        const string modelListUrl = "https://oai.aihorde.net/v1/models";
+        const string chatUrl = "https://oai.aihorde.net/v1/chat/completions";
+
+        string[] allowedModels =
+        {
+            "koboldcpp/Llama-3.2-1B-Instruct",
+            "koboldcpp/Llama-3.2-3B"
+        };
+
+        try
+        {
+            using HttpResponseMessage modelResponse = await http.GetAsync(modelListUrl);
+
+            if (!modelResponse.IsSuccessStatusCode)
+                return "The free community AI service is temporarily unavailable. Please try again later.";
+
+            string modelListJson = await modelResponse.Content.ReadAsStringAsync();
+
+            using JsonDocument modelDocument = JsonDocument.Parse(modelListJson);
+
+            List<string> availableModels = new List<string>();
+
+            if (modelDocument.RootElement.TryGetProperty("data", out JsonElement data) &&
+                data.ValueKind == JsonValueKind.Array)
+            {
+                foreach (JsonElement item in data.EnumerateArray())
+                {
+                    if (!item.TryGetProperty("id", out JsonElement idElement))
+                        continue;
+
+                    string? id = idElement.GetString();
+
+                    if (id == null || Array.IndexOf(allowedModels, id) < 0)
+                        continue;
+
+                    int workerCount = 0;
+
+                    if (item.TryGetProperty("x_horde", out JsonElement horde) &&
+                        horde.TryGetProperty("workers", out JsonElement workers) &&
+                        workers.TryGetInt32(out int currentWorkers))
+                    {
+                        workerCount = currentWorkers;
+                    }
+                    else if (item.TryGetProperty("worker_threads", out JsonElement legacyWorkers) &&
+                             legacyWorkers.TryGetInt32(out int legacyCount))
+                    {
+                        workerCount = legacyCount;
+                    }
+
+                    if (workerCount > 0)
+                        availableModels.Add(id);
+                }
+            }
+
+            if (availableModels.Count == 0)
+                return "LISA's free volunteer AI workers are busy or offline. Please try again in a little while.";
+
+            var payload = new
+            {
+                models = availableModels,
+                messages = new[]
+                {
+                    new
+                    {
+                        role = "system",
+                        content = "You are LISA AI, a helpful, friendly, age-appropriate general assistant. Help with learning, maths, reasoning, programming and everyday questions. Explain clearly and be honest when uncertain. Do not provide dangerous instructions or explicit sexual content. Do not claim to have performed actions you have not performed. Remind users not to share private information."
+                    },
+                    new
+                    {
+                        role = "user",
+                        content = message
+                    }
+                },
+                max_tokens = 256,
+                temperature = 0.7
+            };
+
+            string json = JsonSerializer.Serialize(payload);
+
+            using HttpRequestMessage request = new HttpRequestMessage(
+                HttpMethod.Post,
+                chatUrl
+            );
+
+            request.Content = new StringContent(
+                json,
+                Encoding.UTF8,
+                "application/json"
+            );
+
+            request.Headers.Authorization =
+                new AuthenticationHeaderValue("Bearer", "0000000000");
+            request.Headers.Add("X-Title", "LISA AI");
+
+            using HttpResponseMessage response = await http.SendAsync(request);
+
+            string result = await response.Content.ReadAsStringAsync();
+
+            if (!response.IsSuccessStatusCode)
+                return "The free AI service could not complete that request (HTTP " +
+                    (int)response.StatusCode + "). It may be busy. Please try again.";
+
+            using JsonDocument document = JsonDocument.Parse(result);
+
+            if (document.RootElement.TryGetProperty("choices", out JsonElement choices) &&
+                choices.ValueKind == JsonValueKind.Array &&
+                choices.GetArrayLength() > 0)
+            {
+                JsonElement choice = choices[0];
+
+                if (choice.TryGetProperty("message", out JsonElement replyMessage) &&
+                    replyMessage.TryGetProperty("content", out JsonElement content))
+                {
+                    string? reply = content.GetString();
+
+                    if (!string.IsNullOrWhiteSpace(reply))
+                        return reply;
+                }
+            }
+
+            return "The community AI worker returned an empty answer. Please try again.";
+        }
+        catch (TaskCanceledException)
+        {
+            return "The free AI queue took too long this time. Please try again.";
+        }
+        catch (Exception)
+        {
+            return "Could not reach the free community AI service. Please try again later.";
+        }
     }
 
     private void Speak(string text)
@@ -536,6 +679,7 @@ public class SettingsForm : Form
         provider.DropDownStyle = ComboBoxStyle.DropDownList;
         provider.Items.AddRange(new object[]
         {
+            "AI Horde (Free)",
             "Ollama Cloud",
             "Ollama Local",
             "Custom OpenAI-compatible API"
@@ -564,7 +708,7 @@ public class SettingsForm : Form
         customModel.Text = current.CustomModel;
         AddControl(customModel, ref y);
 
-        AddLabel("API KEY (NOT SAVED TO DISK)", ref y);
+        AddLabel("OPTIONAL API KEY (OTHER PROVIDERS ONLY)", ref y);
         apiKey.Text = currentKey;
         apiKey.UseSystemPasswordChar = true;
         AddControl(apiKey, ref y);
