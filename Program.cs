@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -91,7 +92,11 @@ public class LisaForm : Form
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(settingsPath)!);
+            string? directory = Path.GetDirectoryName(settingsPath);
+
+            if (directory != null)
+                Directory.CreateDirectory(directory);
+
             string json = JsonSerializer.Serialize(settings);
             File.WriteAllText(settingsPath, json);
         }
@@ -142,7 +147,7 @@ public class LisaForm : Form
 
         Button settingsButton = MakeButton("SETTINGS", 120);
         settingsButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        settingsButton.Location = new Point(Width - 180, 23);
+        settingsButton.Location = new Point(header.Width - 145, 23);
         settingsButton.Click += (s, e) => OpenSettings();
 
         header.Controls.Add(title);
@@ -192,12 +197,12 @@ public class LisaForm : Form
             Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
         };
 
-        messageBox.KeyDown += (s, e) =>
+        messageBox.KeyDown += async (s, e) =>
         {
             if (e.KeyCode == Keys.Enter && !e.Shift)
             {
                 e.SuppressKeyPress = true;
-                _ = SendMessage();
+                await SendMessage();
             }
         };
 
@@ -415,9 +420,7 @@ public class LisaForm : Form
         if (!string.IsNullOrWhiteSpace(key))
         {
             request.Headers.Authorization =
-                new System.Net.Http.Headers.AuthenticationHeaderValue(
-                    "Bearer", key
-                );
+                new AuthenticationHeaderValue("Bearer", key);
         }
 
         using HttpResponseMessage response =
@@ -563,4 +566,78 @@ public class SettingsForm : Form
 
         AddLabel("API KEY (NOT SAVED TO DISK)", ref y);
         apiKey.Text = currentKey;
-        apiKey.UseSystemPassword
+        apiKey.UseSystemPasswordChar = true;
+        AddControl(apiKey, ref y);
+
+        speak.Text = "Enable spoken replies";
+        speak.Checked = current.SpeakReplies;
+        speak.ForeColor = Color.White;
+        speak.BackColor = Color.FromArgb(10, 16, 32);
+        speak.AutoSize = true;
+        speak.Location = new Point(25, y + 8);
+        Controls.Add(speak);
+        y += 45;
+
+        Button save = new Button
+        {
+            Text = "SAVE SETTINGS",
+            Location = new Point(25, y),
+            Size = new Size(180, 40),
+            BackColor = Color.FromArgb(0, 115, 155),
+            ForeColor = Color.White,
+            FlatStyle = FlatStyle.Flat
+        };
+
+        save.Click += (s, e) =>
+        {
+            DialogResult = DialogResult.OK;
+            Close();
+        };
+
+        Controls.Add(save);
+
+        Button cancel = new Button
+        {
+            Text = "CANCEL",
+            Location = new Point(220, y),
+            Size = new Size(120, 40),
+            BackColor = Color.FromArgb(35, 45, 65),
+            ForeColor = Color.White,
+            FlatStyle = FlatStyle.Flat
+        };
+
+        cancel.Click += (s, e) =>
+        {
+            DialogResult = DialogResult.Cancel;
+            Close();
+        };
+
+        Controls.Add(cancel);
+    }
+
+    private void AddLabel(string text, ref int y)
+    {
+        Label label = new Label
+        {
+            Text = text,
+            Location = new Point(25, y),
+            AutoSize = true,
+            ForeColor = Color.FromArgb(0, 220, 255),
+            Font = new Font("Segoe UI", 9, FontStyle.Bold)
+        };
+
+        Controls.Add(label);
+        y += 23;
+    }
+
+    private void AddControl(Control control, ref int y)
+    {
+        control.Location = new Point(25, y);
+        control.Size = new Size(465, 30);
+        control.BackColor = Color.FromArgb(25, 39, 62);
+        control.ForeColor = Color.White;
+
+        Controls.Add(control);
+        y += 43;
+    }
+}
