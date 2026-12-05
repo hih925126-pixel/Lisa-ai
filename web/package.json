@@ -1,0 +1,12 @@
+{
+  "name": "lisa-ai-web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Private lightweight LISA AI web assistant",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
