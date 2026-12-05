@@ -69,7 +69,7 @@ export const handler = async (event) => {
 
     const modelList = await modelListResponse.json();
     const availableModels = (modelList.data || [])
-      .filter(model => SAFE_MODELS.includes(model.id) && Number(model.x_horde?.workers || 0) > 0)
+      .filter(model => SAFE_MODELS.includes(model.id) && Number(model.x_horde?.workers ?? model.worker_threads ?? 0) > 0)
       .map(model => model.id)
       .slice(0, 5);
 
