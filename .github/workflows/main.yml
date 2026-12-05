@@ -1,0 +1,29 @@
+name: Build Lisa AI for Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Build Lisa AI as a single EXE
+        run: dotnet publish LisaAI.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
+
+      - name: Upload LisaAI.exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: LisaAI-Windows-x64
+          path: publish/LisaAI.exe
+          if-no-files-found: error
