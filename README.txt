@@ -1,55 +1,50 @@
-# LISA AI — Ollama Edition (Windows 11)
+# LISA AI — Free Community AI Edition
 
-A lightweight Windows desktop starter for Lisa AI, with Ollama Cloud and optional local Ollama support.
+This repository contains two parts:
 
-## What is included
-- Windows desktop UI using C# WinForms / .NET 8.
-- Ollama Cloud connection using the official OpenAI-compatible endpoint: `https://ollama.com/v1`.
-- Optional local Ollama connection: `http://localhost:11434/v1`.
-- Optional custom OpenAI-compatible provider.
-- Chat history for the current session.
-- Small local commands: `calculator`, `notepad`, and `file explorer`.
+- A lightweight Windows 11 desktop application (C# WinForms / .NET 8).
+- A ChatGPT-style web application in the web/ folder.
+
+## Free AI connection
+
+Both versions are being configured to use AI Horde's OpenAI-compatible chat front with its documented anonymous key. You do not need to create or paste an AI API key for this free option.
+
+AI Horde is operated by volunteers. Anonymous requests have lower priority than registered requests, so LISA may wait in a queue or report that no suitable worker is available. The free allowance and available models can change. LISA currently checks for two general-purpose Llama 3.2 models before sending a request.
+
+Prompts are sent to volunteer-operated computers. Do not enter passwords, private details, personal information, or anything sensitive into LISA's AI chat.
+
+## Windows desktop app
+
+- Default provider: AI Horde (Free).
+- Optional older providers remain available in Settings: Ollama Cloud, local Ollama, and a custom OpenAI-compatible API.
+- The free provider does not require an API key.
+- Local Ollama is not recommended for a 4GB RAM computer.
 - Optional Windows text-to-speech.
-- Provider/model settings saved locally. API key is deliberately NOT saved; it is held in memory for the current app session only.
-- No bundled AI model, no auto-download, no automatic Ollama startup, and no always-on background AI service.
+- Small local commands: Calculator, Notepad, and File Explorer.
+- The app does not train a model on your computer.
 
-## Recommended setup for a 4GB RAM laptop: Ollama Cloud
-1. Install the .NET 8 SDK on the computer you use to build Lisa.
-2. Create an Ollama account and an API key from the account's API key settings page.
-3. Keep the API key private. Do not paste it into public chats, screenshots, or source files.
-4. Extract this ZIP.
-5. Double-click `Build single EXE.bat`.
-6. After the build succeeds, find `LisaAI.exe` in `publish\`.
-7. Open Lisa, click Settings, choose `Ollama Cloud`, keep the default cloud model or enter a model identifier available to your Ollama account, paste the API key, and save.
+## Web app
 
-Ollama Cloud requests use `https://ollama.com/v1/chat/completions` with a Bearer API key. Cloud usage may be subject to Ollama account limits, credits, or plan terms.
+See web/README.md for the free Netlify setup.
 
-## Optional local Ollama
-Local mode is NOT recommended on a 4GB RAM PC because model memory use can make Windows slow. If you later have a more capable PC:
-1. Install Ollama from its official website.
-2. Start Ollama yourself.
-3. Download a model using Ollama's own app or instructions.
-4. In Lisa Settings choose `Ollama Local` and enter the exact local model name.
-5. Lisa connects to `http://localhost:11434/v1/chat/completions`. Local requests do not require an API key.
+- Private password-protected workspace.
+- Free AI Horde requests without a personal API key.
+- Conversation history currently stays in the browser being used.
+- The first web release does not yet have separate accounts or synchronised memory.
+- Netlify Free uses a hard monthly usage limit. When its limit is reached, the site pauses until the next cycle.
 
-Lisa does not install, start, stop, or download Ollama or any model.
+## Build the Windows executable
 
-## Build requirements
-- Windows 10/11 x64.
-- .NET 8 SDK (only needed to build).
-- Internet connection for package restore on the first build.
-- The published single-file app is self-contained and does not require Python or a separately installed .NET runtime.
+The GitHub Actions workflow builds a self-contained Windows x64 executable.
 
-## Important limitations
-This is a functional starter app, not a finished autonomous agent:
-- It does not have a real 3D avatar.
-- It does not perform unrestricted screen control, browser automation, or arbitrary computer actions.
-- Its local commands are deliberately limited to Calculator, Notepad, and File Explorer.
-- Voice output uses Windows' built-in speech synthesis and is optional.
-- API keys are session-only; re-enter the key after restarting Lisa.
-- The project has not been compiled or tested on your specific laptop in this environment.
+1. Open the repository's Actions tab.
+2. Select "Build LISA AI for Windows".
+3. Open the completed run.
+4. Download the LisaAI-Windows-x64 artifact.
+5. Extract the ZIP to find LisaAI.exe.
 
-## Project files
-- `LisaAI.csproj` — .NET project configuration.
-- `Program.cs` — Lisa desktop app and provider integration.
-- `Build single EXE.bat` — publishes one self-contained Windows x64 executable.
+The published single-file application does not require Python or a separately installed .NET runtime.
+
+## Training roadmap
+
+LISA is not yet an independently trained foundation model. The first goal is to create a carefully checked dataset and a safe evaluation set. Later, investigate a small LoRA adapter using free cloud/community resources when available. Free training time and GPUs are not guaranteed.
