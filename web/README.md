@@ -1,62 +1,68 @@
-# LISA AI Web v0.1
+# LISA AI Web v0.2 — Free AI Horde + Netlify
 
-A lightweight, ChatGPT-style web interface for LISA AI. It is designed to run alongside the existing Windows desktop app and use Ollama Cloud so the user's 4GB-RAM computer does not need to run a local model.
+A ChatGPT-style LISA web app designed to run without paid AI API credits. It uses the AI Horde OpenAI-compatible chat front, which routes requests to volunteer-operated models. LISA uses the documented anonymous key, so you do not need to create or store a separate AI API key.
 
-## Included
+## What is included
 
 - Responsive dark navy and neon-cyan chat interface.
-- Private single-password sign-in.
-- Server-side Ollama Cloud requests; the API key is never sent to the browser.
-- Signed HTTP-only session cookie with a seven-day expiry.
-- Basic login-attempt throttling and request-size limits.
-- Conversation history saved in this browser only.
-- No Python, local model, or additional Windows runtime required on the client computer.
+- Password-protected private workspace using a signed, HTTP-only session cookie.
+- Netlify Functions for login, logout, session checks and chat requests.
+- AI Horde anonymous access with no paid API key.
+- Two allow-listed general assistant models: Llama 3.2 1B Instruct and Llama 3.2 3B, when online workers are available.
+- Conversation history stored in the current browser only.
+- No Python, local AI model or extra Windows runtime required on the computer using the website.
 
-## Current limitations
+## Important limitations
 
-- This is the first web milestone, not yet a full multi-user account system.
-- Conversation history is stored in the current browser and is not synchronised with the Windows app or other devices yet.
-- The web version uses the configured Ollama model; it does not yet load a custom LISA fine-tuned adapter.
-- It does not train a model automatically. Training is a separate next milestone.
+- AI Horde is a community service run by volunteer workers. Anonymous requests have the lowest queue priority, so replies can be slow, and the service can be busy or temporarily unavailable.
+- The anonymous allowance is limited by the service's free input/output allowances. Requests above the free allowance may be refused. LISA limits replies to 256 generated tokens to help stay within the free allowance.
+- Prompts are sent to volunteer-operated AI workers. Do not enter passwords, private details, personal information or anything you would not want processed by a third-party worker.
+- Netlify Free has a hard monthly limit of 300 credits. When the limit is reached, sites pause until the next billing cycle. The Free plan does not allow extra credits to be auto-recharged, so it will not silently turn into a paid service.
+- The password is a single shared password, not separate user accounts. It is intended for one private workspace.
+- Conversation history stays in this browser and does not synchronise with the Windows app or other devices yet.
+- This is not LISA's own trained model yet. The AI Horde models are existing models. LISA-specific model training is a later project.
 
-## Deploy with Render
+## Deploy free on Netlify
 
-1. Create a new Web Service in Render and connect this GitHub repository: `hih925126-pixel/Lisa-ai`.
-2. Set **Root Directory** to `web`.
-3. Select the Node runtime.
-4. Set **Build Command** to `npm install`.
-5. Set **Start Command** to `npm start`.
-6. Add these environment variables in Render's private Environment settings:
-   - `LISA_ACCESS_PASSWORD`: choose a long, unique password. Do not reuse your GitHub password.
-   - `LISA_SESSION_SECRET`: generate a random secret of at least 32 bytes. On a trusted computer with Node.js, run `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` and paste the result into Render.
-   - `OLLAMA_API_KEY`: your own Ollama API key. Never put it in source code, GitHub, screenshots, or chat.
-   - `OLLAMA_MODEL`: defaults to `gpt-oss:20b-cloud`; use a model identifier available to your Ollama account.
-7. Deploy, open the HTTPS address, and sign in using the password you configured.
+1. Sign in to Netlify and choose **Add new project** / **Import an existing project**.
+2. Connect your GitHub account and select **hih925126-pixel/Lisa-ai**.
+3. Netlify reads the repository's root netlify.toml automatically. It sets the base directory to `web`, the publish directory to `public`, and the Functions directory to `netlify/functions`.
+4. Deploy the site.
+5. In the Netlify site dashboard, open **Site configuration → Environment variables** (the menu wording can vary).
+6. Add these two variables:
+   - `LISA_ACCESS_PASSWORD`: make a long, unique password for your LISA website. Do not reuse your GitHub password.
+   - `LISA_SESSION_SECRET`: make a random secret. In Windows PowerShell, you can generate one with:
+     ```powershell
+     [guid]::NewGuid().ToString("N") + [guid]::NewGuid().ToString("N")
+     ```
+     Copy the output into the Netlify environment variable. Do not put it in GitHub or share it.
+7. Trigger a new deploy after saving the variables.
+8. Open your Netlify website URL and sign in using your LISA password.
 
-Hosting may cost money. Check the provider's current pricing before deploying. The repository is currently public, so never commit passwords, API keys, or personal data.
+No Ollama API key, Cloudflare account, paid API subscription or payment card is needed for this version. Netlify Free has a hard monthly usage limit and pauses projects when it is reached; do not upgrade or enable paid add-ons if you want to keep the project at £0.
 
 ## Run locally (optional)
 
-Requires Node.js 20 or later on a development computer. The server reads environment variables from the process; it does not automatically load a `.env` file.
+You can run the included Node server on a development computer with Node.js 20 or later. No Python package or API key is needed. Set the two environment variables first:
 
-```sh
-cd web
-npm start
+```powershell
+$env:LISA_ACCESS_PASSWORD = "your-long-private-password"
+$env:LISA_SESSION_SECRET = [guid]::NewGuid().ToString("N") + [guid]::NewGuid().ToString("N")
+node server.js
 ```
 
-Set `LISA_ACCESS_PASSWORD`, `LISA_SESSION_SECRET`, and `OLLAMA_API_KEY` in the environment before starting the server.
+Then open http://localhost:3000. The website itself still sends chat requests to AI Horde's volunteer workers.
 
-## Routes
+## Technical routes
 
-- `GET /` — web interface
-- `GET /api/session` — sign-in status
-- `POST /api/login` — create private session
-- `POST /api/logout` — end session
-- `POST /api/chat` — authenticated chat through Ollama Cloud
+- `GET /api/session` — check the signed-in state.
+- `POST /api/login` — create a private session.
+- `POST /api/logout` — end the session.
+- `POST /api/chat` — call AI Horde through a Netlify Function.
 
 ## Next milestones
 
-1. Replace the single shared password with a proper account provider and database.
-2. Synchronise conversations and approved memory between web and Windows.
-3. Create LISA's curated training dataset and remote LoRA/QLoRA training pipeline.
-4. Evaluate and integrate a LISA-specific trained adapter.
+1. Add proper individual accounts and persistent storage only if a suitable free service is available.
+2. Synchronise approved memories across the website and Windows app.
+3. Prepare LISA's curated training dataset.
+4. Investigate genuinely free community or local training options. Fine-tuning availability is not guaranteed.
