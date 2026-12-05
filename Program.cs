@@ -1,15 +1,494 @@
-            var psi = new ProcessStartInfo("powershell.exe") {
-                UseShellExecute = false, CreateNoWindow = true,
-                RedirectStandardInput = true
-            };
-            var p = Process.Start(psi);
-            if (p == null) return;
-            string safe = text.Replace("'", "''");
-            p.StandardInput.WriteLine($"Add-Type -AssemblyName System.Speech; $s=New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.Speak('{safe}');");
-            p.StandardInput.WriteLine("exit");
-            p.StandardInput.Close();
+
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Net.Http;
+using System.Text;
+using System.Text.Json;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+internal static class Program
+{
+    [STAThread]
+    static void Main()
+    {
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+        Application.Run(new LisaForm());
+    }
+}
+
+public class LisaSettings
+{
+    public string Provider { get; set; } = "Ollama Cloud";
+    public string CloudModel { get; set; } = "gpt-oss:20b-cloud";
+    public string LocalModel { get; set; } = "llama3.2";
+    public string CustomEndpoint { get; set; } = "https://api.openai.com/v1/chat/completions";
+    public string CustomModel { get; set; } = "gpt-4o-mini";
+    public bool SpeakReplies { get; set; } = false;
+}
+
+public class LisaForm : Form
+{
+    private readonly HttpClient http = new HttpClient();
+    private readonly LisaSettings settings;
+    private readonly string settingsPath;
+
+    private string apiKey = "";
+
+    private readonly Color backgroundColor = Color.FromArgb(10, 16, 32);
+    private readonly Color panelColor = Color.FromArgb(17, 28, 49);
+    private readonly Color cyanColor = Color.FromArgb(0, 220, 255);
+
+    private TextBox chatBox = new TextBox();
+    private TextBox messageBox = new TextBox();
+    private Label statusLabel = new Label();
+    private Button sendButton = new Button();
+
+    public LisaForm()
+    {
+        Text = "LISA AI";
+        Size = new Size(950, 680);
+        MinimumSize = new Size(700, 500);
+        StartPosition = FormStartPosition.CenterScreen;
+        BackColor = backgroundColor;
+        ForeColor = Color.White;
+        Font = new Font("Segoe UI", 10);
+
+        settingsPath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            "LisaAI",
+            "settings.json"
+        );
+
+        settings = LoadSettings();
+
+        BuildInterface();
+        UpdateStatus();
+
+        AddMessage("LISA", "Hello! I'm Lisa. How can I help you today?");
+    }
+
+    private LisaSettings LoadSettings()
+    {
+        try
+        {
+            if (File.Exists(settingsPath))
+            {
+                string json = File.ReadAllText(settingsPath);
+                return JsonSerializer.Deserialize<LisaSettings>(json)
+                       ?? new LisaSettings();
+            }
         }
         catch { }
+
+        return new LisaSettings();
+    }
+
+    private void SaveSettings()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(settingsPath)!);
+            string json = JsonSerializer.Serialize(settings);
+            File.WriteAllText(settingsPath, json);
+        }
+        catch { }
+    }
+
+    private void BuildInterface()
+    {
+        TableLayoutPanel main = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 4,
+            BackColor = backgroundColor,
+            Padding = new Padding(18)
+        };
+
+        main.RowStyles.Add(new RowStyle(SizeType.Absolute, 85));
+        main.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        main.RowStyles.Add(new RowStyle(SizeType.Absolute, 90));
+        main.RowStyles.Add(new RowStyle(SizeType.Absolute, 35));
+
+        Controls.Add(main);
+
+        Panel header = new Panel
+        {
+            Dock = DockStyle.Fill,
+            BackColor = panelColor
+        };
+
+        Label title = new Label
+        {
+            Text = "L I S A   A I",
+            ForeColor = cyanColor,
+            Font = new Font("Segoe UI", 23, FontStyle.Bold),
+            Location = new Point(18, 8),
+            AutoSize = true
+        };
+
+        Label subtitle = new Label
+        {
+            Text = "YOUR PERSONAL AI ASSISTANT",
+            ForeColor = Color.LightGray,
+            Font = new Font("Segoe UI", 8),
+            Location = new Point(22, 51),
+            AutoSize = true
+        };
+
+        Button settingsButton = MakeButton("SETTINGS", 120);
+        settingsButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        settingsButton.Location = new Point(Width - 180, 23);
+        settingsButton.Click += (s, e) => OpenSettings();
+
+        header.Controls.Add(title);
+        header.Controls.Add(subtitle);
+        header.Controls.Add(settingsButton);
+
+        header.Resize += (s, e) =>
+        {
+            settingsButton.Location = new Point(header.Width - 145, 23);
+        };
+
+        main.Controls.Add(header, 0, 0);
+
+        chatBox = new TextBox
+        {
+            Dock = DockStyle.Fill,
+            Multiline = true,
+            ReadOnly = true,
+            ScrollBars = ScrollBars.Vertical,
+            BackColor = panelColor,
+            ForeColor = Color.White,
+            BorderStyle = BorderStyle.None,
+            Font = new Font("Segoe UI", 11),
+            WordWrap = true,
+            Margin = new Padding(0, 12, 0, 12)
+        };
+
+        main.Controls.Add(chatBox, 0, 1);
+
+        Panel inputPanel = new Panel
+        {
+            Dock = DockStyle.Fill,
+            BackColor = panelColor,
+            Padding = new Padding(10)
+        };
+
+        messageBox = new TextBox
+        {
+            Multiline = true,
+            AcceptsReturn = false,
+            Font = new Font("Segoe UI", 11),
+            BackColor = Color.FromArgb(25, 39, 62),
+            ForeColor = Color.White,
+            BorderStyle = BorderStyle.FixedSingle,
+            Location = new Point(10, 13),
+            Size = new Size(Width - 200, 48),
+            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
+        };
+
+        messageBox.KeyDown += (s, e) =>
+        {
+            if (e.KeyCode == Keys.Enter && !e.Shift)
+            {
+                e.SuppressKeyPress = true;
+                _ = SendMessage();
+            }
+        };
+
+        sendButton = MakeButton("SEND", 100);
+        sendButton.Location = new Point(Width - 155, 15);
+        sendButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        sendButton.Click += async (s, e) => await SendMessage();
+
+        inputPanel.Controls.Add(messageBox);
+        inputPanel.Controls.Add(sendButton);
+
+        inputPanel.Resize += (s, e) =>
+        {
+            messageBox.Width = inputPanel.Width - 145;
+            sendButton.Location = new Point(inputPanel.Width - 120, 15);
+        };
+
+        main.Controls.Add(inputPanel, 0, 2);
+
+        statusLabel = new Label
+        {
+            Dock = DockStyle.Fill,
+            ForeColor = cyanColor,
+            Font = new Font("Segoe UI", 9),
+            TextAlign = ContentAlignment.MiddleLeft
+        };
+
+        main.Controls.Add(statusLabel, 0, 3);
+    }
+
+    private Button MakeButton(string text, int width)
+    {
+        Button button = new Button
+        {
+            Text = text,
+            Width = width,
+            Height = 38,
+            BackColor = Color.FromArgb(0, 115, 155),
+            ForeColor = Color.White,
+            FlatStyle = FlatStyle.Flat,
+            Font = new Font("Segoe UI", 9, FontStyle.Bold),
+            Cursor = Cursors.Hand
+        };
+
+        button.FlatAppearance.BorderColor = cyanColor;
+        button.FlatAppearance.BorderSize = 1;
+
+        return button;
+    }
+
+    private void UpdateStatus()
+    {
+        string model;
+
+        if (settings.Provider == "Ollama Local")
+            model = settings.LocalModel;
+        else if (settings.Provider == "Ollama Cloud")
+            model = settings.CloudModel;
+        else
+            model = settings.CustomModel;
+
+        statusLabel.Text = "READY  |  " +
+            settings.Provider.ToUpperInvariant() + "  |  " + model;
+    }
+
+    private void AddMessage(string speaker, string message)
+    {
+        if (chatBox.InvokeRequired)
+        {
+            chatBox.Invoke(new Action(() => AddMessage(speaker, message)));
+            return;
+        }
+
+        chatBox.AppendText(
+            Environment.NewLine +
+            speaker + Environment.NewLine +
+            message + Environment.NewLine +
+            "----------------------------------------" +
+            Environment.NewLine
+        );
+    }
+
+    private async Task SendMessage()
+    {
+        string message = messageBox.Text.Trim();
+
+        if (message.Length == 0)
+            return;
+
+        messageBox.Clear();
+        AddMessage("YOU", message);
+
+        if (HandleLocalCommand(message))
+            return;
+
+        sendButton.Enabled = false;
+        statusLabel.Text = "LISA IS THINKING...";
+
+        try
+        {
+            string reply = await GetAIResponse(message);
+            AddMessage("LISA", reply);
+
+            if (settings.SpeakReplies)
+                Speak(reply);
+
+            UpdateStatus();
+        }
+        catch (Exception ex)
+        {
+            AddMessage("LISA", "Connection error: " + ex.Message);
+            statusLabel.Text = "CONNECTION ERROR";
+        }
+        finally
+        {
+            sendButton.Enabled = true;
+            messageBox.Focus();
+        }
+    }
+
+    private bool HandleLocalCommand(string message)
+    {
+        string command = message.Trim().ToLowerInvariant();
+
+        try
+        {
+            if (command == "open calculator")
+            {
+                Process.Start("calc.exe");
+                AddMessage("LISA", "Opening Calculator.");
+                return true;
+            }
+
+            if (command == "open notepad")
+            {
+                Process.Start("notepad.exe");
+                AddMessage("LISA", "Opening Notepad.");
+                return true;
+            }
+
+            if (command == "open file explorer")
+            {
+                Process.Start("explorer.exe");
+                AddMessage("LISA", "Opening File Explorer.");
+                return true;
+            }
+        }
+        catch (Exception ex)
+        {
+            AddMessage("LISA", "I couldn't open that app: " + ex.Message);
+            return true;
+        }
+
+        return false;
+    }
+
+    private async Task<string> GetAIResponse(string message)
+    {
+        string endpoint;
+        string model;
+        string key = apiKey;
+
+        if (settings.Provider == "Ollama Cloud")
+        {
+            endpoint = "https://ollama.com/v1/chat/completions";
+            model = settings.CloudModel;
+
+            if (string.IsNullOrWhiteSpace(key))
+                return "Please open Settings and enter your Ollama Cloud API key.";
+        }
+        else if (settings.Provider == "Ollama Local")
+        {
+            endpoint = "http://localhost:11434/v1/chat/completions";
+            model = settings.LocalModel;
+        }
+        else
+        {
+            endpoint = settings.CustomEndpoint.Trim();
+            model = settings.CustomModel;
+
+            if (string.IsNullOrWhiteSpace(endpoint))
+                return "Please enter your custom API endpoint in Settings.";
+        }
+
+        var payload = new
+        {
+            model = model,
+            messages = new[]
+            {
+                new
+                {
+                    role = "system",
+                    content = "You are Lisa, a helpful, friendly and professional AI assistant. Give clear, useful and safe answers."
+                },
+                new
+                {
+                    role = "user",
+                    content = message
+                }
+            },
+            stream = false
+        };
+
+        string json = JsonSerializer.Serialize(payload);
+
+        using HttpRequestMessage request =
+            new HttpRequestMessage(HttpMethod.Post, endpoint);
+
+        request.Content = new StringContent(
+            json,
+            Encoding.UTF8,
+            "application/json"
+        );
+
+        if (!string.IsNullOrWhiteSpace(key))
+        {
+            request.Headers.Authorization =
+                new System.Net.Http.Headers.AuthenticationHeaderValue(
+                    "Bearer", key
+                );
+        }
+
+        using HttpResponseMessage response =
+            await http.SendAsync(request);
+
+        string result = await response.Content.ReadAsStringAsync();
+
+        if (!response.IsSuccessStatusCode)
+        {
+            return "The AI provider returned an error (" +
+                (int)response.StatusCode + "): " + result;
+        }
+
+        using JsonDocument document = JsonDocument.Parse(result);
+
+        return document.RootElement
+            .GetProperty("choices")[0]
+            .GetProperty("message")
+            .GetProperty("content")
+            .GetString() ?? "I couldn't generate a response.";
+    }
+
+    private void Speak(string text)
+    {
+        try
+        {
+            string safe = text.Replace("'", "''");
+
+            var psi = new ProcessStartInfo("powershell.exe")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardInput = true
+            };
+
+            var process = Process.Start(psi);
+
+            if (process == null)
+                return;
+
+            process.StandardInput.WriteLine(
+                "Add-Type -AssemblyName System.Speech; " +
+                "$s=New-Object System.Speech.Synthesis.SpeechSynthesizer; " +
+                "$s.Speak('" + safe + "');"
+            );
+
+            process.StandardInput.WriteLine("exit");
+            process.StandardInput.Close();
+        }
+        catch { }
+    }
+
+    private void OpenSettings()
+    {
+        using SettingsForm form = new SettingsForm(settings, apiKey);
+
+        if (form.ShowDialog(this) == DialogResult.OK)
+        {
+            settings.Provider = form.Provider;
+            settings.CloudModel = form.CloudModel;
+            settings.LocalModel = form.LocalModel;
+            settings.CustomEndpoint = form.CustomEndpoint;
+            settings.CustomModel = form.CustomModel;
+            settings.SpeakReplies = form.SpeakReplies;
+            apiKey = form.ApiKey;
+
+            SaveSettings();
+            UpdateStatus();
+
+            AddMessage("LISA", "Your settings have been updated.");
+        }
     }
 
     protected override void OnFormClosed(FormClosedEventArgs e)
@@ -19,109 +498,69 @@
     }
 }
 
-sealed class SettingsForm : Form
+public class SettingsForm : Form
 {
-    readonly ComboBox provider = new();
-    readonly TextBox cloudModel = new();
-    readonly TextBox localModel = new();
-    readonly TextBox customUrl = new();
-    readonly TextBox customModel = new();
-    readonly TextBox apiKey = new();
-    readonly CheckBox speak = new();
+    private readonly ComboBox provider = new ComboBox();
+    private readonly TextBox cloudModel = new TextBox();
+    private readonly TextBox localModel = new TextBox();
+    private readonly TextBox customEndpoint = new TextBox();
+    private readonly TextBox customModel = new TextBox();
+    private readonly TextBox apiKey = new TextBox();
+    private readonly CheckBox speak = new CheckBox();
+
     public string Provider => provider.Text;
     public string CloudModel => cloudModel.Text.Trim();
     public string LocalModel => localModel.Text.Trim();
-    public string CustomBaseUrl => customUrl.Text.Trim();
+    public string CustomEndpoint => customEndpoint.Text.Trim();
     public string CustomModel => customModel.Text.Trim();
     public string ApiKey => apiKey.Text.Trim();
     public bool SpeakReplies => speak.Checked;
 
-    public SettingsForm(LisaSettings s, string existingKey)
+    public SettingsForm(LisaSettings current, string currentKey)
     {
-        Text = "Lisa Settings";
-        Size = new Size(620, 590);
-        MinimumSize = new Size(580, 560);
+        Text = "Lisa AI Settings";
+        Size = new Size(540, 570);
+        MinimumSize = new Size(540, 570);
         StartPosition = FormStartPosition.CenterParent;
-        BackColor = Color.FromArgb(7, 13, 29);
+        BackColor = Color.FromArgb(10, 16, 32);
         ForeColor = Color.White;
-        Font = new Font("Segoe UI", 9.5f);
+        Font = new Font("Segoe UI", 10);
 
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(22), ColumnCount = 2, RowCount = 9 };
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 160));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        Controls.Add(layout);
+        int y = 20;
 
-        AddLabel(layout, "AI PROVIDER", 0);
+        AddLabel("AI PROVIDER", ref y);
+
         provider.DropDownStyle = ComboBoxStyle.DropDownList;
-        provider.Items.AddRange(new object[] { "Ollama Cloud", "Ollama Local", "Custom OpenAI-compatible" });
-        provider.SelectedItem = s.Provider;
-        if (provider.SelectedIndex < 0) provider.SelectedIndex = 0;
-        AddControl(layout, provider, 0);
+        provider.Items.AddRange(new object[]
+        {
+            "Ollama Cloud",
+            "Ollama Local",
+            "Custom OpenAI-compatible API"
+        });
 
-        AddLabel(layout, "CLOUD MODEL", 1);
-        cloudModel.Text = s.CloudModel;
-        AddControl(layout, cloudModel, 1);
+        provider.SelectedItem = current.Provider;
 
-        AddLabel(layout, "LOCAL MODEL", 2);
-        localModel.Text = s.LocalModel;
-        AddControl(layout, localModel, 2);
+        if (provider.SelectedIndex < 0)
+            provider.SelectedIndex = 0;
 
-        AddLabel(layout, "CUSTOM BASE URL", 3);
-        customUrl.Text = s.CustomBaseUrl;
-        AddControl(layout, customUrl, 3);
+        AddControl(provider, ref y);
 
-        AddLabel(layout, "CUSTOM MODEL", 4);
-        customModel.Text = s.CustomModel;
-        AddControl(layout, customModel, 4);
+        AddLabel("OLLAMA CLOUD MODEL", ref y);
+        cloudModel.Text = current.CloudModel;
+        AddControl(cloudModel, ref y);
 
-        AddLabel(layout, "API KEY", 5);
-        apiKey.Text = existingKey;
-        apiKey.UseSystemPasswordChar = true;
-        AddControl(layout, apiKey, 5);
+        AddLabel("LOCAL OLLAMA MODEL", ref y);
+        localModel.Text = current.LocalModel;
+        AddControl(localModel, ref y);
 
-        AddLabel(layout, "VOICE", 6);
-        speak.Text = "Speak Lisa's replies (optional)";
-        speak.Checked = s.SpeakReplies;
-        speak.ForeColor = Color.FromArgb(210, 230, 250);
-        AddControl(layout, speak, 6);
+        AddLabel("CUSTOM API ENDPOINT", ref y);
+        customEndpoint.Text = current.CustomEndpoint;
+        AddControl(customEndpoint, ref y);
 
-        var info = new Label {
-            Text = "Cloud: requires an Ollama API key and internet. Local: requires Ollama installed, running, and a model already downloaded. Lisa will not start Ollama or download models for you. On a 4GB PC, cloud is recommended. Your API key is kept in memory for this session only.",
-            Dock = DockStyle.Fill, ForeColor = Color.FromArgb(150, 174, 205), AutoSize = false
-        };
-        layout.Controls.Add(info, 0, 7);
-        layout.SetColumnSpan(info, 2);
+        AddLabel("CUSTOM MODEL NAME", ref y);
+        customModel.Text = current.CustomModel;
+        AddControl(customModel, ref y);
 
-        var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft };
-        var save = new Button { Text = "SAVE SETTINGS", Width = 145, Height = 38, BackColor = Color.FromArgb(0, 126, 165), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
-        save.Click += (_, _) => {
-            if (string.IsNullOrWhiteSpace(Provider)) { MessageBox.Show("Choose a provider."); return; }
-            if (Provider == "Ollama Cloud" && string.IsNullOrWhiteSpace(ApiKey)) { MessageBox.Show("Enter your Ollama API key to use cloud AI."); return; }
-            if (Provider == "Custom OpenAI-compatible" && (string.IsNullOrWhiteSpace(ApiKey) || string.IsNullOrWhiteSpace(CustomBaseUrl) || string.IsNullOrWhiteSpace(CustomModel))) { MessageBox.Show("Enter the custom URL, model and API key."); return; }
-            if (Provider == "Ollama Local" && string.IsNullOrWhiteSpace(LocalModel)) { MessageBox.Show("Enter a local model name."); return; }
-            DialogResult = DialogResult.OK; Close();
-        };
-        var cancel = new Button { Text = "CANCEL", Width = 100, Height = 38, BackColor = Color.FromArgb(25, 42, 68), ForeColor = Color.White, FlatStyle = FlatStyle.Flat, DialogResult = DialogResult.Cancel };
-        buttons.Controls.Add(save); buttons.Controls.Add(cancel);
-        layout.Controls.Add(buttons, 0, 8); layout.SetColumnSpan(buttons, 2);
-        AcceptButton = save; CancelButton = cancel;
-    }
-
-    static void AddLabel(TableLayoutPanel p, string text, int row)
-    {
-        p.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
-        p.Controls.Add(new Label { Text = text, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Color.FromArgb(0, 220, 255), Font = new Font("Segoe UI Semibold", 8.5f) }, 0, row);
-    }
-    static void AddControl(TableLayoutPanel p, Control c, int row)
-    {
-        c.Dock = DockStyle.Fill;
-        if (c is TextBox t) { t.BackColor = Color.FromArgb(18, 34, 62); t.ForeColor = Color.White; t.BorderStyle = BorderStyle.FixedSingle; }
-        if (c is ComboBox cb) { cb.BackColor = Color.FromArgb(18, 34, 62); cb.ForeColor = Color.White; }
-        p.Controls.Add(c, 1, row);
-    }
-}
-
-static class ControlExtensions
-{
-    public static T Also<T>(this T value, Action<T> action) { action(value); return value; }
-}
+        AddLabel("API KEY (NOT SAVED TO DISK)", ref y);
+        apiKey.Text = currentKey;
+        apiKey.UseSystemPassword
